@@ -222,11 +222,17 @@ function syncControls() {
   const votes = state.games.reduce((sum, game) => sum + game.votes, 0)
   el('add').disabled = disabled
   for (const button of el('games').querySelectorAll('.vote, .remove-game')) button.disabled = disabled
-  el('draw').disabled = disabled || !state.games.length || (mode() === 'popular' && !votes)
+  const people = state.online?.room ?? 0
+  const authors = state.authors ?? 0
+  const blocked = !state.owned || people < 2 || authors < 2
+  el('draw').disabled = disabled || !state.games.length || blocked || (mode() === 'popular' && !votes)
   el('confirm-draw').disabled = el('draw').disabled
   el('draw-hint').textContent = !connected ? 'Oda bağlantısı bekleniyor.'
     : spilling ? 'Havuz taşıyor…'
+    : !state.owned ? 'Havuzu sadece odayı açan kişi taşırabilir.'
+    : people < 2 ? 'Taşırmak için odada en az 2 kişi olmalı.'
     : !state.games.length ? 'Taşırmak için en az bir oyun ekle.'
+    : authors < 2 ? 'En az 2 farklı kişinin oyun eklemesi lazım.'
     : mode() === 'random' ? 'Her oyunun çekilme ihtimali aynı.'
     : votes ? 'Eşitlikte en çok oy alanlar arasından çekilir.' : 'Bu yöntem için en az bir oy lazım.'
 }

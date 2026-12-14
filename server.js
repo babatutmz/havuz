@@ -90,6 +90,11 @@ function ensureRoom(id, player) {
   return db.rooms[id]
 }
 
+// Havuza oyun ekleyen farklı kişi sayısı.
+function authorCount(room) {
+  return new Set(room.games.map((game) => game.authorPlayer ?? 'ad:' + game.author)).size
+}
+
 function roomState(id, room, player) {
   const online = onlinePlayers(id)
   return {
@@ -97,6 +102,7 @@ function roomState(id, room, player) {
     owned: room.owner === player,
     online: { room: online.length, names: online.map(nicknameOf).filter(Boolean) },
     result: room.result,
+    authors: authorCount(room),
     games: room.games.map((game) => {
       const voters = Object.entries(game.voters)
       return {
@@ -155,7 +161,9 @@ function handleAction(id, room, player, body) {
     case 'draw': {
       // Başka biri az önce çektiyse yeniden çekme, onun sonucunu göster.
       if ((room.result?.id ?? null) !== (body.previousResult ?? null)) return [200, roomState(id, room, player)]
-      if (!room.games.length) return [400, { error: 'Havuzda oyun yok.' }]
+      if (room.owner !== player) return [403, { error: 'Çekilişi sadece odayı açan kişi başlatabilir.' }]
+      if (onlinePlayers(id).length < 2) return [400, { error: 'Çekiliş için odada en az 2 kişi olmalı.' }]
+      if (authorCount(room) < 2) return [400, { error: 'Havuzda en az 2 farklı kişinin oyunu olmalı.' }]
       const count = (game) => Object.keys(game.voters).length
       let winner, tied = false
       if (body.mode === 'popular') {
