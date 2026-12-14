@@ -31,6 +31,23 @@ function save() {
   }, 300)
 }
 
+// ---- Uyanık tutma ----
+// Render'ın ücretsiz planı 15 dakika istek gelmezse sunucuyu uyutur ve odalar silinir.
+// Son gerçek kullanımdan sonra KEEP_AWAKE_HOURS saat boyunca sunucu kendi adresine
+// 10 dakikada bir istek atar, böylece uyumaz ve odalar kalır.
+const KEEP_AWAKE_MS = Number(process.env.KEEP_AWAKE_HOURS ?? 6) * 60 * 60 * 1000
+const PUBLIC_URL = process.env.RENDER_EXTERNAL_URL ?? ''
+let lastActivity = Date.now()
+function markActivity() {
+  lastActivity = Date.now()
+}
+if (PUBLIC_URL) {
+  setInterval(() => {
+    if (Date.now() - lastActivity > KEEP_AWAKE_MS) return
+    fetch(PUBLIC_URL + '/uyanik', { cache: 'no-store' }).catch(() => {})
+  }, Number(process.env.PING_INTERVAL_MS ?? 10 * 60 * 1000)).unref()
+}
+
 // ---- Anlık varlık: oda -> sekme -> { player, seen } (diske yazılmaz) ----
 const presence = new Map()
 
@@ -205,6 +222,9 @@ function handleApi(req, res, body) {
   const player = req.headers['x-havuz-player'] ?? body.player
   if (!idPattern.test(player ?? '')) return send(res, 400, { error: 'Geçersiz oyuncu.' })
 
+  // Lobi özeti dışındaki her istek gerçek kullanım sayılır.
+  if (body.action !== 'summary') markActivity()
+
   if (!roomId) {
     if (body.action === 'profile') {
       const nickname = setNickname(player, body.name)
@@ -330,6 +350,10 @@ function serveStatic(req, res) {
 }
 
 http.createServer((req, res) => {
+  if (req.url.split('?')[0] === '/uyanik') {
+    res.writeHead(204, { 'Cache-Control': 'no-store' })
+    return res.end()
+  }
   if (req.url.split('?')[0] === '/istatistik') return serveStats(req, res)
   if (!req.url.startsWith('/api/')) return serveStatic(req, res)
   let raw = ''
