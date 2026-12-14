@@ -149,7 +149,7 @@ async function renderLobby() {
   const ids = nickname ? readRooms().map((entry) => entry.id) : []
   {
     try {
-      const { data } = await request({ action: 'summary', rooms: ids, tab }, null)
+      const { data } = await request({ action: 'summary', rooms: ids, tab, name: nickname || undefined }, null)
       if (data && nickname) {
         lobbySummary = data.rooms
         // Sunucuda artık olmayan (silinmiş ya da sıfırlanmış) odaları listeden çıkar.

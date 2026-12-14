@@ -270,6 +270,7 @@ function handleApi(req, res, body) {
     }
     if (body.action === 'summary') {
       // Lobideki (oda seçme ekranındaki) kişiyi de say.
+      if (body.name) setNickname(player, body.name)
       if (typeof body.tab === 'string') touch(LOBBY, player, body.tab.slice(0, 64))
       // Lobi için oda özetleri. Bakmak kimseyi odaya sokmaz ve oda oluşturmaz.
       const ids = Array.isArray(body.rooms) ? body.rooms.filter((id) => idPattern.test(id)).slice(0, 50) : []
