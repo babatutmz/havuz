@@ -211,6 +211,23 @@ function handleApi(req, res, body) {
       if (!nickname) return send(res, 400, { error: '1–24 karakterlik bir takma ad yaz.' })
       return send(res, 200, { nickname })
     }
+    if (body.action === 'summary') {
+      // Lobi için oda özetleri. Bakmak kimseyi odaya sokmaz ve oda oluşturmaz.
+      const ids = Array.isArray(body.rooms) ? body.rooms.filter((id) => idPattern.test(id)).slice(0, 50) : []
+      const rooms = ids.flatMap((id) => {
+        const room = db.rooms[id]
+        if (!room || room.deleted) return []
+        return [{
+          id,
+          owner: nicknameOf(room.owner),
+          owned: room.owner === player,
+          online: onlinePlayers(id).length,
+          games: room.games.length,
+          preview: room.games.slice(0, 3).map((game) => game.title),
+        }]
+      })
+      return send(res, 200, { rooms })
+    }
     if (body.action === 'create') {
       setNickname(player, body.name)
       const id = makeId()

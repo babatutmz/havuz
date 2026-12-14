@@ -32,9 +32,28 @@
         <button type="button" class="add-shortcut" id="add-shortcut">Oyun ekle</button>
       </div>
     </section>
+    <section class="lobby" id="lobby" aria-labelledby="lobby-title" hidden>
+      <div class="lobby-card">
+        <div class="lobby-head">
+          <h2 id="lobby-title">Selam <span id="lobby-name"></span>!</h2>
+          <p>Bir odaya gir ya da yenisini aç.</p>
+        </div>
+        <button type="button" class="draw" id="lobby-new"><span aria-hidden="true">＋</span> Yeni oda oluştur</button>
+        <form id="join-form" class="join-form">
+          <label class="section-label" for="join-code">ODA LİNKİ VEYA KODU</label>
+          <div class="field">
+            <input id="join-code" type="text" placeholder="Arkadaşının attığı linki yapıştır" autocomplete="off">
+            <button type="submit">Katıl</button>
+          </div>
+          <p class="form-feedback" id="join-feedback" role="status" hidden></p>
+        </form>
+        <div class="list-head"><span>ODALARIM</span><span id="lobby-count"></span></div>
+        <ul class="lobby-rooms" id="lobby-rooms" aria-live="polite"></ul>
+      </div>
+    </section>
     <div class="closed-room" id="closed-room" hidden role="status">
       <h2>Bu oda silindi</h2>
-      <p>Odalarım’dan başka odaya geçebilir veya yeni oda oluşturabilirsin.</p>
+      <p><a href="/">Odalarım</a> sayfasından başka odaya geçebilir veya yeni oda oluşturabilirsin.</p>
     </div>
     <div class="columns" id="room-content">
       <section class="pool-panel" aria-label="Oyun havuzu ve seçim">
@@ -108,7 +127,7 @@
     <footer>
       <span><b aria-hidden="true">≋</b> havuz.</span>
       <nav class="room-nav" aria-label="Oda yönetimi">
-        <button id="open-rooms" type="button" aria-haspopup="dialog">Odalarım</button>
+        <a id="open-rooms" href="/">← Odalarım</a>
         <button id="new-room" type="button">Yeni oda oluştur</button>
       </nav>
     </footer>

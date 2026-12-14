@@ -5,17 +5,19 @@ const url = new URL(location.href)
 const linkedRoom = url.searchParams.get('oda') ?? ''
 const storedRoom = localStorage.getItem('havuz-room') ?? ''
 const roomsKey = 'havuz-rooms'
-const room = roomPattern.test(linkedRoom) ? linkedRoom : roomPattern.test(storedRoom) ? storedRoom : null
+// Link bir oda göstermiyorsa lobi (oda seçme ekranı) açılır.
+const room = roomPattern.test(linkedRoom) ? linkedRoom : null
 let roomClosed = false
 let player = localStorage.getItem('havuz-player') ?? ''
 if (!roomPattern.test(player)) player = makeToken()
 localStorage.setItem('havuz-player', player)
 rememberOpenedRoom()
 let nickname = parseNickname(localStorage.getItem('havuz-nickname') ?? '')
-if (room) {
-  url.searchParams.set('oda', room)
+if (!room && url.searchParams.has('oda')) {
+  url.searchParams.delete('oda')
   history.replaceState(null, '', url)
 }
+document.body.classList.toggle('in-lobby', !room)
 
 let state = { games: [], result: null }
 let connected = false
@@ -79,48 +81,83 @@ function roomUrl(id) {
   return target
 }
 
-function showRooms() {
-  const list = el('rooms-list')
-  list.replaceChildren()
-  for (const entry of readRooms()) {
-    const row = document.createElement('li')
-    const label = 'Havuz ' + entry.id.slice(0, 6)
-    const link = document.createElement('a')
-    link.href = roomUrl(entry.id).href
-    const title = document.createElement('strong')
-    title.textContent = entry.preview || label
-    const current = entry.id === room
-    if (current) link.setAttribute('aria-current', 'page')
-    link.append(title)
-    if (entry.preview || current) {
-      const detail = document.createElement('small')
-      detail.textContent = [entry.preview && label, current && 'Şu an buradasın'].filter(Boolean).join(' · ')
-      link.append(detail)
+// ---- Lobi: oda seçme ekranı ----
+let lobbySummary = null
+let lobbyTimer
+
+function lobbyRow(entry, info) {
+  const row = document.createElement('li')
+  const link = document.createElement('a')
+  link.className = 'lobby-room'
+  link.href = roomUrl(entry.id).href
+  const main = document.createElement('span')
+  main.className = 'lobby-room-main'
+  const title = document.createElement('strong')
+  const games = info?.preview?.length ? info.preview.join(' · ') : entry.preview
+  title.textContent = games || 'Oda ' + entry.id.slice(0, 6)
+  const detail = document.createElement('small')
+  const owner = info?.owned ? 'Senin odan' : info?.owner ? 'Açan: ' + info.owner : ''
+  detail.textContent = [owner, info ? info.games + ' oyun' : ''].filter(Boolean).join(' · ')
+  main.append(title, detail)
+  const people = document.createElement('span')
+  people.className = 'lobby-people' + (info?.online ? ' live' : '')
+  people.textContent = !info ? '…' : info.online ? info.online + ' kişi' : 'Boş'
+  link.append(main, people)
+  row.append(link)
+  const owned = info ? info.owned : entry.owned
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = owned ? 'remove-room delete-room' : 'remove-room'
+  button.textContent = owned ? 'Sil' : 'Kaldır'
+  button.setAttribute('aria-label', (owned ? 'Odayı sil: ' : 'Listeden kaldır: ') + title.textContent)
+  button.addEventListener('click', () => {
+    if (owned) confirmDeleteRoom(entry.id)
+    else {
+      forgetRoom(entry.id)
+      renderLobby()
     }
-    row.append(link)
-    if (entry.owned || !current) {
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.className = entry.owned ? 'remove-room delete-room' : 'remove-room'
-      button.textContent = entry.owned ? 'Sil' : 'Listeden kaldır'
-      button.setAttribute('aria-label', (entry.owned ? 'Odayı sil: ' : 'Listeden kaldır: ') + label)
-      button.addEventListener('click', () => {
-        if (entry.owned) confirmDeleteRoom(entry.id)
-        else {
-          forgetRoom(entry.id)
-          showRooms()
-        }
-      })
-      row.append(button)
-    }
-    list.append(row)
-  }
-  if (!list.children.length) {
+  })
+  row.append(button)
+  return row
+}
+
+function paintLobby() {
+  el('lobby-name').textContent = nickname
+  const rooms = readRooms()
+  const byId = new Map((lobbySummary ?? []).map((info) => [info.id, info]))
+  const list = el('lobby-rooms')
+  list.replaceChildren(...rooms.map((entry) => lobbyRow(entry, byId.get(entry.id))))
+  el('lobby-count').textContent = rooms.length ? rooms.length + ' ODA' : ''
+  if (!rooms.length) {
     const empty = document.createElement('li')
-    empty.textContent = 'Henüz kayıtlı oda yok.'
+    empty.className = 'lobby-empty'
+    empty.textContent = 'Henüz bir odan yok. Yeni oda aç ya da arkadaşının linkiyle katıl.'
     list.append(empty)
   }
-  if (!el('rooms-dialog').open) el('rooms-dialog').showModal()
+}
+
+async function renderLobby() {
+  if (room || !nickname) return
+  el('lobby').hidden = false
+  paintLobby()
+  clearTimeout(lobbyTimer)
+  const ids = readRooms().map((entry) => entry.id)
+  if (ids.length) {
+    try {
+      const { data } = await request({ action: 'summary', rooms: ids }, null)
+      if (data) {
+        lobbySummary = data.rooms
+        // Sunucuda artık olmayan (silinmiş ya da sıfırlanmış) odaları listeden çıkar.
+        const alive = new Set(data.rooms.map((info) => info.id))
+        for (const id of ids) if (!alive.has(id)) forgetRoom(id)
+        paintLobby()
+      }
+    } catch {}
+  }
+  lobbyTimer = setTimeout(() => {
+    if (!document.hidden && !document.querySelector('dialog[open]')) renderLobby()
+    else lobbyTimer = setTimeout(renderLobby, 5000)
+  }, 5000)
 }
 
 function paintPool() {
@@ -434,11 +471,7 @@ async function request(body, roomId = room) {
 }
 
 async function refresh() {
-  if (!nickname || roomClosed || syncing || pending || spilling || openingRoom) return
-  if (!room) {
-    await createRoom(true)
-    return
-  }
+  if (!nickname || !room || roomClosed || syncing || pending || spilling || openingRoom) return
   syncing = true
   const version = mutationVersion
   try {
@@ -541,8 +574,10 @@ el('nickname-form').addEventListener('submit', async (event) => {
     localStorage.setItem('havuz-nickname', nickname)
     renderNickname()
     nicknameDialog.close()
-    if (room) focusGameForm()
-    refresh()
+    if (room) {
+      focusGameForm()
+      refresh()
+    } else renderLobby()
   } catch (problem) {
     el('nickname-feedback').textContent = problem.message || 'Havuza bağlanamadık. Tekrar dene.'
     el('nickname-feedback').hidden = false
@@ -590,23 +625,34 @@ el('invite').addEventListener('click', async () => {
     el('share-link').select()
   }
 })
-el('open-rooms').addEventListener('click', showRooms)
 el('new-room').addEventListener('click', () => createRoom())
+el('lobby-new').addEventListener('click', () => createRoom())
+el('join-form').addEventListener('submit', (event) => {
+  event.preventDefault()
+  const code = el('join-code').value.toLowerCase().match(/[0-9a-f]{32}/)?.[0]
+  if (!code) {
+    el('join-feedback').textContent = 'Bu bir oda linki ya da kodu gibi görünmüyor.'
+    el('join-feedback').hidden = false
+    return
+  }
+  location.assign(roomUrl(code))
+})
+el('join-code').addEventListener('input', () => { el('join-feedback').hidden = true })
 
-async function createRoom(replace = false) {
+async function createRoom() {
   if (!nickname || openingRoom) return
   openingRoom = true
   el('new-room').disabled = true
+  el('lobby-new').disabled = true
   try {
     const { data, message } = await request({ action: 'create', name: nickname }, null)
     if (!data) throw new Error(message)
-    if (replace) location.replace(roomUrl(data.room))
-    else location.assign(roomUrl(data.room))
+    location.assign(roomUrl(data.room))
   } catch {
-    if (replace) setConnection(false)
-    else toast('Yeni oda açılamadı. Birazdan tekrar dene.')
+    toast('Yeni oda açılamadı. Birazdan tekrar dene.')
     openingRoom = false
     el('new-room').disabled = false
+    el('lobby-new').disabled = false
   }
 }
 
@@ -635,7 +681,6 @@ const deleteRoomDialog = el('delete-room-dialog')
 let roomToDelete
 function confirmDeleteRoom(id) {
   roomToDelete = id
-  el('rooms-dialog').close()
   deleteRoomDialog.returnValue = ''
   deleteRoomDialog.showModal()
 }
@@ -652,15 +697,16 @@ deleteRoomDialog.addEventListener('close', async () => {
       toast(problem.message || 'Oda silinemedi. Tekrar dene.')
     }
   }
-  showRooms()
+  if (!room) renderLobby()
 })
 
 paintPool()
 document.querySelectorAll('.pixel-duck').forEach(paintDuck)
 renderNickname()
 el('invite').disabled = !room
-if (nickname) refresh()
-else nicknameDialog.showModal()
+if (!nickname) nicknameDialog.showModal()
+else if (room) refresh()
+else renderLobby()
 window.setInterval(() => {
   if (!document.hidden) refresh()
 }, 2200)
