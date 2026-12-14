@@ -10,6 +10,8 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(ROOT, 'public')
 const DATA_FILE = process.env.DATA_FILE ?? path.join(ROOT, 'data.json')
 const PORT = Number(process.env.PORT ?? 3000)
+// Gizli istatistik sayfası: anahtarın kendisi değil, sadece SHA-256 özeti burada durur.
+const STATS_KEY_HASH = process.env.STATS_KEY_HASH ?? 'de9e8d19fcec37dd5b34b0e574f6feda4756306f61520b234d5aff00cd26d8ea'
 // Bir sekme bu kadar süre ses vermezse odadan çıkmış sayılır.
 const PRESENCE_TIMEOUT = 12_000
 
@@ -226,6 +228,67 @@ function send(res, status, data) {
   res.end(JSON.stringify(data))
 }
 
+// ---- Gizli istatistik sayfası: /istatistik?anahtar=... ----
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+}
+
+function keyMatches(given) {
+  if (!STATS_KEY_HASH || typeof given !== 'string') return false
+  const a = crypto.createHash('sha256').update(given).digest()
+  const b = Buffer.from(STATS_KEY_HASH, 'hex')
+  return a.length === b.length && crypto.timingSafeEqual(a, b)
+}
+
+function minutesAgo(time) {
+  const minutes = Math.round((Date.now() - time) / 60000)
+  return minutes < 1 ? 'az önce' : minutes < 60 ? minutes + ' dk önce' : Math.round(minutes / 60) + ' sa önce'
+}
+
+function serveStats(req, res) {
+  const params = new URL(req.url, 'http://x').searchParams
+  if (!keyMatches(params.get('anahtar'))) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+    return res.end('Bulunamadı')
+  }
+  const rooms = Object.entries(db.rooms)
+    .filter(([, room]) => !room.deleted)
+    .map(([id, room]) => {
+      const online = onlinePlayers(id)
+      return { id, room, online, names: online.map(nicknameOf).filter(Boolean) }
+    })
+    .filter((entry) => entry.online.length || entry.room.games.length)
+    .sort((a, b) => b.online.length - a.online.length || b.room.created - a.room.created)
+  const everyone = new Set(rooms.flatMap((entry) => entry.online))
+  const rows = rooms.map(({ id, room, online, names }) => `
+      <tr>
+        <td><a href="/?oda=${id}">${id.slice(0, 6)}</a><small>${escapeHtml(nicknameOf(room.owner) || 'İsimsiz')} açtı · ${minutesAgo(room.created)}</small></td>
+        <td class="n">${online.length}</td>
+        <td>${names.length ? names.map(escapeHtml).join(', ') : '<span class="muted">—</span>'}</td>
+        <td class="n">${room.games.length}</td>
+      </tr>`).join('')
+  const html = `<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta http-equiv="refresh" content="5"><title>Havuz · İstatistik</title>
+<style>
+body{margin:0;padding:24px 16px;background:#f4f6ff;color:#151933;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:760px;margin:auto}h1{margin:0 0 4px;font-size:1.6rem;letter-spacing:-.03em}p{margin:0 0 18px;color:#575e7d;font-size:.9rem}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:18px}
+.card{background:#fff;border:1px solid #dce2f3;border-radius:14px;padding:14px 16px}.card b{display:block;font-size:2rem;color:#3049ee}.card span{color:#575e7d;font-size:.85rem}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #dce2f3;border-radius:14px;overflow:hidden;font-size:.9rem}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid #edf0f8;vertical-align:top}th{font:700 .72rem ui-monospace,monospace;letter-spacing:.06em;color:#515c80;background:#f7f9ff}
+td small{display:block;color:#575e7d;font-size:.75rem;margin-top:2px}.n{text-align:right;width:60px}.muted{color:#a0a9bb}a{color:#3049ee;font-weight:700}
+.empty{text-align:center;color:#575e7d;padding:24px}
+</style></head><body><main>
+<h1>Havuz · İstatistik</h1><p>Sadece sen görüyorsun. Sayfa 5 saniyede bir yenilenir; burada olman kimseye sayılmaz.</p>
+<div class="cards"><div class="card"><b>${everyone.size}</b><span>şu an sitede</span></div><div class="card"><b>${rooms.filter((e) => e.online.length).length}</b><span>dolu oda</span></div></div>
+<table><thead><tr><th>ODA</th><th class="n">KİŞİ</th><th>KİMLER</th><th class="n">OYUN</th></tr></thead><tbody>
+${rows || '<tr><td colspan="4" class="empty">Şu an açık oda yok.</td></tr>'}
+</tbody></table></main></body></html>`
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' })
+  res.end(html)
+}
+
 function serveStatic(req, res) {
   let file = decodeURIComponent(req.url.split('?')[0])
   if (file === '/') file = '/index.html'
@@ -242,6 +305,7 @@ function serveStatic(req, res) {
 }
 
 http.createServer((req, res) => {
+  if (req.url.split('?')[0] === '/istatistik') return serveStats(req, res)
   if (!req.url.startsWith('/api/')) return serveStatic(req, res)
   let raw = ''
   req.on('data', (chunk) => {
