@@ -138,6 +138,10 @@ h1 em{color:var(--blue);font-style:normal}
 .voters-list:focus-visible{outline:2px solid #087de3;outline-offset:2px}
 @media(pointer:coarse){.voter-preview{min-height:26px}}
 .vote{display:flex;align-items:center;justify-content:center;gap:4px;min-width:48px;min-height:34px;padding:0 8px;font-size:.9rem;background:#f7f9ff;border:1px solid #dce4f6;border-radius:8px;color:#334397;font-weight:750;flex:none}
+.game-actions{display:flex;align-items:center;gap:4px;flex:none}
+.remove-game{display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:8px;background:none;color:#8a90a8;font-size:1.25rem;line-height:1}
+.remove-game:hover:enabled{background:#fff0f3;color:#a1263f}
+@media(pointer:coarse){.remove-game{width:38px;height:38px}}
 .vote:hover,.vote[aria-pressed=true]{background:#e6ebff;border-color:#8999f1;color:#283cd6}
 footer{display:flex;justify-content:space-between;align-items:center;margin-top:20px;padding:13px 0 20px;border-top:1px solid var(--edge);font-weight:800;color:#4a5579}
 footer b{color:var(--blue)}

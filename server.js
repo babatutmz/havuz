@@ -104,6 +104,7 @@ function roomState(id, room, player) {
         votes: voters.length,
         voters: voters.map(([, name]) => name).filter(Boolean),
         voted: Boolean(game.voters[player]),
+        mine: game.authorPlayer === player,
       }
     }),
   }
@@ -129,7 +130,7 @@ function handleAction(id, room, player, body) {
       const exists = room.games.some((game) => game.title.toLocaleLowerCase('tr') === title.toLocaleLowerCase('tr'))
       if (exists) return [400, { error: 'Bu oyun zaten havuzda.' }]
       if (room.games.length >= 100) return [400, { error: 'Havuz dolu.' }]
-      room.games.push({ id: makeId(), title, author: name, voters: {} })
+      room.games.push({ id: makeId(), title, author: name, authorPlayer: player, voters: {} })
       save()
       return [200, roomState(id, room, player)]
     }
@@ -138,6 +139,14 @@ function handleAction(id, room, player, body) {
       if (!game) return [400, { error: 'Bu oyun artık havuzda değil.' }]
       if (body.enabled) game.voters[player] = name
       else delete game.voters[player]
+      save()
+      return [200, roomState(id, room, player)]
+    }
+    case 'remove': {
+      const index = room.games.findIndex((entry) => entry.id === body.game)
+      if (index === -1) return [400, { error: 'Bu oyun artık havuzda değil.' }]
+      if (room.games[index].authorPlayer !== player) return [403, { error: 'Bu oyunu sadece ekleyen kişi silebilir.' }]
+      room.games.splice(index, 1)
       save()
       return [200, roomState(id, room, player)]
     }

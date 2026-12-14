@@ -221,7 +221,7 @@ function syncControls() {
   const disabled = !nickname || pending || !connected || spilling
   const votes = state.games.reduce((sum, game) => sum + game.votes, 0)
   el('add').disabled = disabled
-  for (const button of el('games').querySelectorAll('.vote')) button.disabled = disabled
+  for (const button of el('games').querySelectorAll('.vote, .remove-game')) button.disabled = disabled
   el('draw').disabled = disabled || !state.games.length || (mode() === 'popular' && !votes)
   el('confirm-draw').disabled = el('draw').disabled
   el('draw-hint').textContent = !connected ? 'Oda bağlantısı bekleniyor.'
@@ -354,7 +354,22 @@ function render(next) {
       vote.addEventListener('click', () => {
         mutate({ action: 'vote', game: game.id, enabled: !game.voted, name: nickname })
       })
-      row.append(info, vote)
+      const actions = document.createElement('div')
+      actions.className = 'game-actions'
+      if (game.mine) {
+        const remove = document.createElement('button')
+        remove.type = 'button'
+        remove.className = 'remove-game'
+        remove.textContent = '×'
+        remove.title = 'Oyunu sil'
+        remove.setAttribute('aria-label', game.title + ' oyununu sil')
+        remove.addEventListener('click', () => {
+          if (confirm('"' + game.title + '" havuzdan silinsin mi?')) mutate({ action: 'remove', game: game.id })
+        })
+        actions.append(remove)
+      }
+      actions.append(vote)
+      row.append(info, actions)
       el('games').append(row)
       if (index < 10) {
         const floater = document.createElement('span')
