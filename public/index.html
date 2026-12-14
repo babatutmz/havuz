@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7ff">
+  <meta name="description" content="42 ekibinin ortak oyun havuzu. Oyun ekle, oy ver ve havuzu taşır.">
+  <title>Havuz — 42 oyun odası</title>
+  <link rel="stylesheet" href="/style.css?v=9e130135e6e1">
+  <script type="module" src="/app.js?v=4653355b44df"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="/" aria-label="Havuz ana sayfa"><span class="logo" aria-hidden="true">≋</span> havuz<span class="brand-dot">.</span></a>
+      <span class="club">42 OYUN ODASI</span>
+      <div class="top-actions">
+        <span class="profile-badge" id="profile-badge" hidden><span class="avatar" id="profile-initial" aria-hidden="true"></span><b id="profile-name"></b></span>
+        <button class="invite" id="invite" type="button"><span aria-hidden="true">↗</span> <span class="label label-long">Oda linkini kopyala</span><span class="label label-short">Linki kopyala</span></button>
+      </div>
+    </div>
+  </header>
+  <main class="layout">
+    <section class="intro" aria-labelledby="headline">
+      <div class="intro-title">
+        <h1 id="headline">Ne <em>oynuyoruz?</em></h1>
+        <canvas class="pixel-duck intro-mascot" width="24" height="20" aria-hidden="true"></canvas>
+      </div>
+      <p>Oyunu havuza at, ekibinle oy ver. Sıra gelince havuzu taşır.</p>
+      <div class="intro-actions">
+        <div class="room-status" id="room-status" title="Şu an odada olanlar"><span id="connection-dot" aria-hidden="true"></span><span id="connection">Odaya bağlanıyor…</span></div>
+        <button type="button" class="add-shortcut" id="add-shortcut">Oyun ekle</button>
+      </div>
+    </section>
+    <div class="closed-room" id="closed-room" hidden role="status">
+      <h2>Bu oda silindi</h2>
+      <p>Odalarım’dan başka odaya geçebilir veya yeni oda oluşturabilirsin.</p>
+    </div>
+    <div class="columns" id="room-content">
+      <section class="pool-panel" aria-label="Oyun havuzu ve seçim">
+        <div class="pool-bar"><span><b aria-hidden="true">≋</b> OYUN HAVUZU</span><span id="pool-count">0 OYUN</span></div>
+        <div class="scene" id="scene">
+          <canvas id="pool-art" width="320" height="150" aria-hidden="true"></canvas>
+          <div class="pool-mascot" role="img" aria-label="Havuzda yüzen üç sarı ördek">
+            <canvas class="pixel-duck" width="24" height="20" aria-hidden="true"></canvas>
+          </div>
+          <div class="pool-mascot pool-mascot--left" aria-hidden="true">
+            <canvas class="pixel-duck" width="24" height="20"></canvas>
+          </div>
+          <div class="pool-mascot pool-mascot--back" aria-hidden="true">
+            <canvas class="pixel-duck" width="24" height="20"></canvas>
+          </div>
+          <button type="button" class="pool-overlay" id="pool-overlay">
+            <span class="pool-overlay-icon" aria-hidden="true">＋</span>
+            <strong>Havuz boş</strong>
+            <span>İlk oyunu sen at.</span>
+          </button>
+          <div class="floaters" id="floaters" aria-hidden="true"></div>
+          <div class="water-splash" aria-hidden="true"></div>
+          <div class="result" id="result" hidden tabindex="-1" role="status">
+            <span id="result-mode"></span>
+            <strong id="result-title"></strong>
+            <small id="result-detail"></small>
+          </div>
+        </div>
+        <div class="choice">
+          <span class="section-label" id="method-label">NASIL SEÇELİM?</span>
+          <fieldset class="methods" aria-labelledby="method-label">
+            <label class="method">
+              <input type="radio" name="mode" value="random" checked>
+              <span class="method-icon dice" aria-hidden="true">⚄</span>
+              <span><strong>Rastgele çek</strong><small>Her oyuna eşit şans.</small></span>
+              <span class="radio-mark" aria-hidden="true"></span>
+            </label>
+            <label class="method">
+              <input type="radio" name="mode" value="popular">
+              <span class="method-icon star" aria-hidden="true">★</span>
+              <span><strong>En çok istenen</strong><small>En çok oy alan kazanır.</small></span>
+              <span class="radio-mark" aria-hidden="true"></span>
+            </label>
+          </fieldset>
+          <button type="button" class="draw" id="draw" aria-haspopup="dialog" aria-describedby="draw-hint" disabled><span aria-hidden="true">≋</span> Havuzu taşır!</button>
+          <p class="draw-hint" id="draw-hint" aria-live="polite">Taşırmak için en az bir oyun ekle.</p>
+        </div>
+      </section>
+      <aside class="board" aria-labelledby="board-title">
+        <div class="board-header">
+          <div class="board-icon" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div><h2 id="board-title">Oyun listesi</h2><p>Önerilerini ekle, favorilerine oy ver.</p></div>
+        </div>
+        <form id="add-form" class="add-form">
+          <label class="section-label" for="game">OYUN ADI</label>
+          <div class="field">
+            <input id="game" name="game" type="text" required maxlength="64" placeholder="Örn. Gartic Phone" autocomplete="off">
+            <button id="add" type="submit" disabled><span aria-hidden="true">+</span> Ekle</button>
+          </div>
+          <p class="form-feedback" id="form-feedback" role="status" hidden></p>
+        </form>
+        <div class="list-head"><span>HAVUZDAKİLER</span><span id="vote-count">0 OY</span></div>
+        <div class="empty-list" id="empty">
+          <span class="empty-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+          <strong>Henüz oyun yok</strong>
+          <small>Bir oyun öner, listeyi başlat.</small>
+        </div>
+        <ul class="games" id="games"></ul>
+      </aside>
+    </div>
+    <footer>
+      <span><b aria-hidden="true">≋</b> havuz.</span>
+      <nav class="room-nav" aria-label="Oda yönetimi">
+        <button id="open-rooms" type="button" aria-haspopup="dialog">Odalarım</button>
+        <button id="new-room" type="button">Yeni oda oluştur</button>
+      </nav>
+    </footer>
+  </main>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <dialog id="nickname-dialog" closedby="none" aria-labelledby="nickname-title" aria-describedby="nickname-hint">
+    <form id="nickname-form">
+      <h2 id="nickname-title"><label for="nickname">Takma adın ne?</label></h2>
+      <p id="nickname-hint">Bu ad, önerilerinde ve oylarında görünecek. Sonradan değiştirilemez.</p>
+      <input id="nickname" name="nickname" class="nickname" type="text" required maxlength="24" placeholder="lülülü" autocomplete="nickname" autofocus aria-describedby="nickname-hint">
+      <p class="form-feedback" id="nickname-feedback" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button class="draw" id="nickname-save" type="submit">Havuza katıl</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="draw-dialog" aria-labelledby="draw-dialog-title" aria-describedby="draw-dialog-hint">
+    <form method="dialog">
+      <h2 id="draw-dialog-title">Herkes oyununu ekledi mi?</h2>
+      <p id="draw-dialog-hint">Herkes hazırsa seçimi başlat. Sonucu odadaki herkes görecek.</p>
+      <div class="dialog-actions">
+        <button class="invite" value="cancel" autofocus>Vazgeç</button>
+        <button class="draw" id="confirm-draw" value="draw">Evet, havuzu taşır</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="share-dialog">
+    <form method="dialog"><h2>Oda bağlantısı</h2><p>Bu bağlantıyı 42’deki ekibine gönder.</p>
+      <input id="share-link" type="url" readonly aria-label="Oda bağlantısı"><button class="invite">Kapat</button>
+    </form>
+  </dialog>
+  <dialog id="voters-dialog" aria-labelledby="voters-title" aria-describedby="voters-game">
+    <h2 id="voters-title">Oy verenler</h2>
+    <p id="voters-game"></p>
+    <ul class="voters-list" id="voters-list" aria-label="Oy verenlerin listesi" tabindex="0"></ul>
+    <form method="dialog"><button class="invite">Kapat</button></form>
+  </dialog>
+  <dialog id="rooms-dialog" aria-labelledby="rooms-title" aria-describedby="rooms-hint">
+    <h2 id="rooms-title">Odalarım</h2>
+    <p id="rooms-hint">Bu tarayıcıda açtığın odalar. Silme yetkisi odayı açana aittir.</p>
+    <ul class="rooms-list" id="rooms-list"></ul>
+    <form method="dialog"><button class="invite">Kapat</button></form>
+  </dialog>
+  <dialog id="delete-room-dialog" aria-labelledby="delete-room-title" aria-describedby="delete-room-hint">
+    <form method="dialog">
+      <h2 id="delete-room-title">Bu oda silinsin mi?</h2>
+      <p id="delete-room-hint">Oda bağlantısı herkes için kapanır. Bu işlemi geri alamazsın.</p>
+      <div class="dialog-actions">
+        <button class="invite" value="cancel" autofocus>Vazgeç</button>
+        <button class="danger-button" value="delete">Odayı sil</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
