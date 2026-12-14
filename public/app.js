@@ -56,13 +56,14 @@ function rememberOpenedRoom() {
   localStorage.setItem('havuz-room', room)
 }
 
-function rememberRoomDetails(games, owned) {
+function rememberRoomDetails(games, owned, name) {
   const rooms = readRooms()
   const current = rooms.find((entry) => entry.id === room)
   const preview = games.slice(0, 2).map((game) => game.title).join(' · ')
-  if (!current || (current.preview === preview && current.owned === owned)) return
+  if (!current || (current.preview === preview && current.owned === owned && current.name === name)) return
   current.preview = preview
   current.owned = owned
+  current.name = name
   localStorage.setItem(roomsKey, JSON.stringify(rooms))
 }
 
@@ -94,10 +95,11 @@ function lobbyRow(entry, info) {
   main.className = 'lobby-room-main'
   const title = document.createElement('strong')
   const games = info?.preview?.length ? info.preview.join(' · ') : entry.preview
-  title.textContent = games || 'Oda ' + entry.id.slice(0, 6)
+  title.textContent = info?.name || entry.name || games || 'Oda ' + entry.id.slice(0, 6)
   const detail = document.createElement('small')
   const owner = info?.owned ? 'Senin odan' : info?.owner ? 'Açan: ' + info.owner : ''
-  detail.textContent = [owner, info ? info.games + ' oyun' : ''].filter(Boolean).join(' · ')
+  const count = info ? (info.games ? info.games + ' oyun' + (games ? ': ' + games : '') : 'Henüz oyun yok') : ''
+  detail.textContent = [owner, count].filter(Boolean).join(' · ')
   main.append(title, detail)
   const people = document.createElement('span')
   people.className = 'lobby-people' + (info?.online ? ' live' : '')
@@ -356,7 +358,8 @@ function render(next) {
     localStorage.setItem('havuz-nickname', nickname)
     renderNickname()
   }
-  rememberRoomDetails(state.games, state.owned)
+  rememberRoomDetails(state.games, state.owned, state.name)
+  renderRoomName()
   if (JSON.stringify(previous.games) !== JSON.stringify(state.games)) {
     const focused = document.activeElement?.dataset
     const games = state.games
@@ -433,6 +436,44 @@ function render(next) {
   renderConnection()
   syncControls()
 }
+
+function renderRoomName() {
+  if (!state.name) return
+  el('room-name').textContent = state.name
+  el('room-name-row').hidden = false
+  el('rename').hidden = !state.owned
+  document.title = state.name + ' — havuz'
+}
+
+const renameDialog = el('rename-dialog')
+el('rename').addEventListener('click', () => {
+  el('rename-input').value = state.name ?? ''
+  el('rename-feedback').hidden = true
+  renameDialog.showModal()
+  el('rename-input').select()
+})
+el('rename-cancel').addEventListener('click', () => renameDialog.close())
+el('rename-input').addEventListener('input', () => { el('rename-feedback').hidden = true })
+el('rename-form').addEventListener('submit', async (event) => {
+  event.preventDefault()
+  el('rename-save').disabled = true
+  try {
+    const { data, message } = await request({ action: 'rename', title: el('rename-input').value })
+    if (!data) {
+      el('rename-feedback').textContent = message
+      el('rename-feedback').hidden = false
+      return
+    }
+    render(data)
+    renameDialog.close()
+    toast('Oda adı değiştirildi.')
+  } catch {
+    el('rename-feedback').textContent = 'Kaydedilemedi. Tekrar dene.'
+    el('rename-feedback').hidden = false
+  } finally {
+    el('rename-save').disabled = false
+  }
+})
 
 function renderConnection() {
   const online = state.online
@@ -626,7 +667,10 @@ el('invite').addEventListener('click', async () => {
   }
 })
 el('new-room').addEventListener('click', () => createRoom())
-el('lobby-new').addEventListener('click', () => createRoom())
+el('new-form').addEventListener('submit', (event) => {
+  event.preventDefault()
+  createRoom(el('new-name').value)
+})
 el('join-form').addEventListener('submit', (event) => {
   event.preventDefault()
   const code = el('join-code').value.toLowerCase().match(/[0-9a-f]{32}/)?.[0]
@@ -639,13 +683,13 @@ el('join-form').addEventListener('submit', (event) => {
 })
 el('join-code').addEventListener('input', () => { el('join-feedback').hidden = true })
 
-async function createRoom() {
+async function createRoom(title = '') {
   if (!nickname || openingRoom) return
   openingRoom = true
   el('new-room').disabled = true
   el('lobby-new').disabled = true
   try {
-    const { data, message } = await request({ action: 'create', name: nickname }, null)
+    const { data, message } = await request({ action: 'create', name: nickname, title: title.trim() || undefined }, null)
     if (!data) throw new Error(message)
     location.assign(roomUrl(data.room))
   } catch {

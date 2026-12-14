@@ -21,7 +21,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #087d
 .invite .label{margin:0;font-size:inherit}
 .label-short{display:none}
 .layout{padding-top:44px}
-.intro{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title actions" "subtitle actions";align-items:center;gap:12px 20px;margin-bottom:28px}
+.intro{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name name" "title actions" "subtitle actions";align-items:center;gap:12px 20px;margin-bottom:28px}
 .intro-title{grid-area:title;display:flex;align-items:center;gap:clamp(10px,1.5vw,20px);min-width:0}
 h1{font-size:clamp(2.8rem,6.8vw,5rem);letter-spacing:-.083em;line-height:.98;margin:0;font-weight:950}
 h1 em{color:var(--blue);font-style:normal}
@@ -179,7 +179,7 @@ dialog input{width:100%;margin-bottom:12px}
   .label-short{display:inline}
   .invite{min-height:44px}
   .layout{padding-top:16px}
-  .intro{grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "subtitle" "actions";gap:6px;margin-bottom:12px}
+  .intro{grid-template-columns:minmax(0,1fr);grid-template-areas:"name" "title" "subtitle" "actions";gap:6px;margin-bottom:12px}
   #headline{font-size:clamp(1.7rem,8.5vw,3rem);line-height:1.04;letter-spacing:-.065em}
   .intro-mascot{margin-top:3px}
   .intro p{font-size:.95rem}
@@ -229,3 +229,11 @@ dialog input{width:100%;margin-bottom:12px}
 #open-rooms{color:#3348bd;font-size:.875rem;text-underline-offset:3px;padding:12px 3px}
 .closed-room a{color:var(--blue);font-weight:700}
 @media(max-width:650px){.lobby-card{padding:18px 14px}.lobby-room{padding:10px}}
+/* ---- Oda adı ---- */
+.room-name{grid-area:name;display:flex;align-items:center;gap:8px;min-width:0}
+.room-name-label{flex:none;font:700 .7rem/1 var(--mono);letter-spacing:.08em;color:#fff;background:var(--blue);padding:5px 7px;border-radius:6px}
+.room-name strong{font-size:1.15rem;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.rename{flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid #cdd6f2;border-radius:8px;background:#fff;color:#283da8;font-size:1rem}
+.rename:hover{background:#eef1ff}
+.new-form .field{margin-bottom:10px}
+.in-lobby .room-name{display:none!important}

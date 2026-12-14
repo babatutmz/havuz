@@ -99,6 +99,27 @@ function setNickname(player, name) {
   return clean
 }
 
+// Türkçe iyelik eki: "ali" -> "ali'nin", "mebabatu" -> "mebabatu'nun", "osz" -> "osz'un"
+function possessive(name) {
+  const vowels = 'aıoueiöüAIOUEİÖÜ'
+  const letters = Array.from(name)
+  const last = [...letters].reverse().find((c) => vowels.includes(c))?.toLocaleLowerCase('tr') ?? 'e'
+  const vowel = { a: 'ı', ı: 'ı', e: 'i', i: 'i', o: 'u', u: 'u', ö: 'ü', ü: 'ü' }[last] ?? 'i'
+  const endsWithVowel = vowels.includes(letters.at(-1))
+  return name + "'" + (endsWithVowel ? 'n' : '') + vowel + 'n'
+}
+
+function roomName(room) {
+  if (room.name) return room.name
+  const owner = nicknameOf(room.owner)
+  return owner ? possessive(owner) + ' odası' : 'İsimsiz oda'
+}
+
+function cleanRoomName(value) {
+  const name = cleanTitle(value)
+  return name.length <= 40 ? name : ''
+}
+
 function ensureRoom(id, player) {
   if (!db.rooms[id]) {
     db.rooms[id] = { owner: player, games: [], result: null, deleted: false, created: Date.now() }
@@ -117,6 +138,7 @@ function roomState(id, room, player) {
   return {
     nickname: nicknameOf(player) || undefined,
     owned: room.owner === player,
+    name: roomName(room),
     online: { room: online.length, names: online.map(nicknameOf).filter(Boolean) },
     result: room.result,
     authors: authorCount(room),
@@ -202,6 +224,14 @@ function handleAction(id, room, player, body) {
       save()
       return [200, roomState(id, room, player)]
     }
+    case 'rename': {
+      if (room.owner !== player) return [403, { error: 'Odanın adını sadece açan kişi değiştirebilir.' }]
+      const newName = cleanRoomName(body.title)
+      if (!newName) return [400, { error: 'Oda adı 1–40 karakter olmalı.' }]
+      room.name = newName
+      save()
+      return [200, roomState(id, room, player)]
+    }
     case 'delete':
       if (room.owner !== player) return [403, { error: 'Odayı sadece açan kişi silebilir.' }]
       room.deleted = true
@@ -241,6 +271,7 @@ function handleApi(req, res, body) {
           id,
           owner: nicknameOf(room.owner),
           owned: room.owner === player,
+          name: roomName(room),
           online: onlinePlayers(id).length,
           games: room.games.length,
           preview: room.games.slice(0, 3).map((game) => game.title),
@@ -251,7 +282,12 @@ function handleApi(req, res, body) {
     if (body.action === 'create') {
       setNickname(player, body.name)
       const id = makeId()
-      ensureRoom(id, player)
+      const room = ensureRoom(id, player)
+      const name = cleanRoomName(body.title)
+      if (name) {
+        room.name = name
+        save()
+      }
       return send(res, 200, { room: id })
     }
     return send(res, 400, { error: 'Bilinmeyen işlem.' })
@@ -307,7 +343,7 @@ function serveStats(req, res) {
   const everyone = new Set(rooms.flatMap((entry) => entry.online))
   const rows = rooms.map(({ id, room, online, names }) => `
       <tr>
-        <td><a href="/?oda=${id}">${id.slice(0, 6)}</a><small>${escapeHtml(nicknameOf(room.owner) || 'İsimsiz')} açtı · ${minutesAgo(room.created)}</small></td>
+        <td><a href="/?oda=${id}">${escapeHtml(roomName(room))}</a><small>${escapeHtml(nicknameOf(room.owner) || 'İsimsiz')} açtı · ${minutesAgo(room.created)}</small></td>
         <td class="n">${online.length}</td>
         <td>${names.length ? names.map(escapeHtml).join(', ') : '<span class="muted">—</span>'}</td>
         <td class="n">${room.games.length}</td>
