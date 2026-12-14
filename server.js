@@ -57,6 +57,9 @@ function touch(roomId, player, tab) {
   presence.get(roomId).set(tab, { player, seen: Date.now() })
 }
 
+// Lobideki kişiler için ayrı bir anahtar (oda kimlikleri 32 haneli olduğu için çakışmaz).
+const LOBBY = 'lobi'
+
 function leave(roomId, tab) {
   presence.get(roomId)?.delete(tab)
 }
@@ -261,7 +264,13 @@ function handleApi(req, res, body) {
       if (!nickname) return send(res, 400, { error: '1–24 karakterlik bir takma ad yaz.' })
       return send(res, 200, { nickname })
     }
+    if (body.action === 'leave') {
+      leave(LOBBY, body.tab)
+      return send(res, 200, { ok: true })
+    }
     if (body.action === 'summary') {
+      // Lobideki (oda seçme ekranındaki) kişiyi de say.
+      if (typeof body.tab === 'string') touch(LOBBY, player, body.tab.slice(0, 64))
       // Lobi için oda özetleri. Bakmak kimseyi odaya sokmaz ve oda oluşturmaz.
       const ids = Array.isArray(body.rooms) ? body.rooms.filter((id) => idPattern.test(id)).slice(0, 50) : []
       const rooms = ids.flatMap((id) => {
@@ -340,7 +349,18 @@ function serveStats(req, res) {
     })
     .filter((entry) => entry.online.length || entry.room.games.length)
     .sort((a, b) => b.online.length - a.online.length || b.room.created - a.room.created)
-  const everyone = new Set(rooms.flatMap((entry) => entry.online))
+  const roomPeople = new Set(rooms.flatMap((entry) => entry.online))
+  // Aynı anda hem odada hem lobide olan kişi odada sayılır.
+  const lobbyPeople = onlinePlayers(LOBBY).filter((player) => !roomPeople.has(player))
+  const everyone = new Set([...roomPeople, ...lobbyPeople])
+  const lobbyNames = lobbyPeople.map((player) => nicknameOf(player) || 'İsimsiz (ad yazıyor)')
+  const lobbyRow = `
+      <tr class="lobby-row">
+        <td><b>Lobi</b><small>Oda seçiyor / ad yazıyor</small></td>
+        <td class="n">${lobbyPeople.length}</td>
+        <td>${lobbyNames.length ? lobbyNames.map(escapeHtml).join(', ') : '<span class="muted">—</span>'}</td>
+        <td class="n"><span class="muted">—</span></td>
+      </tr>`
   const rows = rooms.map(({ id, room, online, names }) => `
       <tr>
         <td><a href="/?oda=${id}">${escapeHtml(roomName(room))}</a><small>${escapeHtml(nicknameOf(room.owner) || 'İsimsiz')} açtı · ${minutesAgo(room.created)}</small></td>
@@ -354,16 +374,17 @@ function serveStats(req, res) {
 <style>
 body{margin:0;padding:24px 16px;background:#f4f6ff;color:#151933;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 main{max-width:760px;margin:auto}h1{margin:0 0 4px;font-size:1.6rem;letter-spacing:-.03em}p{margin:0 0 18px;color:#575e7d;font-size:.9rem}
-.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:18px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
 .card{background:#fff;border:1px solid #dce2f3;border-radius:14px;padding:14px 16px}.card b{display:block;font-size:2rem;color:#3049ee}.card span{color:#575e7d;font-size:.85rem}
 table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #dce2f3;border-radius:14px;overflow:hidden;font-size:.9rem}
 th,td{text-align:left;padding:9px 12px;border-bottom:1px solid #edf0f8;vertical-align:top}th{font:700 .72rem ui-monospace,monospace;letter-spacing:.06em;color:#515c80;background:#f7f9ff}
 td small{display:block;color:#575e7d;font-size:.75rem;margin-top:2px}.n{text-align:right;width:60px}.muted{color:#a0a9bb}a{color:#3049ee;font-weight:700}
-.empty{text-align:center;color:#575e7d;padding:24px}
+.empty{text-align:center;color:#575e7d;padding:24px}.lobby-row td{background:#f7f9ff}
 </style></head><body><main>
 <h1>Havuz · İstatistik</h1><p>Sadece sen görüyorsun. Sayfa 5 saniyede bir yenilenir; burada olman kimseye sayılmaz.</p>
-<div class="cards"><div class="card"><b>${everyone.size}</b><span>şu an sitede</span></div><div class="card"><b>${rooms.filter((e) => e.online.length).length}</b><span>dolu oda</span></div></div>
+<div class="cards"><div class="card"><b>${everyone.size}</b><span>şu an sitede</span></div><div class="card"><b>${lobbyPeople.length}</b><span>lobide</span></div><div class="card"><b>${rooms.filter((e) => e.online.length).length}</b><span>dolu oda</span></div></div>
 <table><thead><tr><th>ODA</th><th class="n">KİŞİ</th><th>KİMLER</th><th class="n">OYUN</th></tr></thead><tbody>
+${lobbyRow}
 ${rows || '<tr><td colspan="4" class="empty">Şu an açık oda yok.</td></tr>'}
 </tbody></table></main></body></html>`
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' })

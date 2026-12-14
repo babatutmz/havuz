@@ -139,15 +139,18 @@ function paintLobby() {
 }
 
 async function renderLobby() {
-  if (room || !nickname) return
-  el('lobby').hidden = false
-  paintLobby()
+  if (room) return
   clearTimeout(lobbyTimer)
-  const ids = readRooms().map((entry) => entry.id)
-  if (ids.length) {
+  if (nickname) {
+    el('lobby').hidden = false
+    paintLobby()
+  }
+  // Bu istek aynı zamanda "lobideyim" sinyali; ad yazmamış kişi de sayılır.
+  const ids = nickname ? readRooms().map((entry) => entry.id) : []
+  {
     try {
-      const { data } = await request({ action: 'summary', rooms: ids }, null)
-      if (data) {
+      const { data } = await request({ action: 'summary', rooms: ids, tab }, null)
+      if (data && nickname) {
         lobbySummary = data.rooms
         // Sunucuda artık olmayan (silinmiş ya da sıfırlanmış) odaları listeden çıkar.
         const alive = new Set(data.rooms.map((info) => info.id))
@@ -157,9 +160,8 @@ async function renderLobby() {
     } catch {}
   }
   lobbyTimer = setTimeout(() => {
-    if (!document.hidden && !document.querySelector('dialog[open]')) renderLobby()
-    else lobbyTimer = setTimeout(renderLobby, 5000)
-  }, 5000)
+    if (!document.hidden) renderLobby()
+  }, 4000)
 }
 
 function paintPool() {
@@ -749,7 +751,7 @@ document.querySelectorAll('.pixel-duck').forEach(paintDuck)
 renderNickname()
 el('invite').disabled = !room
 if (!nickname) nicknameDialog.showModal()
-else if (room) refresh()
+if (room) refresh()
 else renderLobby()
 window.setInterval(() => {
   if (!document.hidden) refresh()
@@ -757,9 +759,9 @@ window.setInterval(() => {
 window.addEventListener('focus', refresh)
 // Sekme kapanınca / arka plana atılınca sunucuya hemen "çıktım" de.
 function sendLeave() {
-  if (!room || roomClosed) return
+  if (roomClosed) return
   const body = new Blob([JSON.stringify({ action: 'leave', tab, player })], { type: 'application/json' })
-  navigator.sendBeacon('/api/rooms/' + room, body)
+  navigator.sendBeacon(room ? '/api/rooms/' + room : '/api/rooms', body)
 }
 window.addEventListener('pagehide', sendLeave)
 window.addEventListener('pageshow', (event) => {
@@ -770,5 +772,6 @@ window.addEventListener('pageshow', (event) => {
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) sendLeave()
-  else refresh()
+  else if (room) refresh()
+  else renderLobby()
 })
