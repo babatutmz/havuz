@@ -393,7 +393,12 @@ ${rows || '<tr><td colspan="4" class="empty">Şu an açık oda yok.</td></tr>'}
 }
 
 function serveStatic(req, res) {
-  let file = decodeURIComponent(req.url.split('?')[0])
+  let file
+  try {
+    file = decodeURIComponent(req.url.split('?')[0])
+  } catch {
+    return send(res, 400, { error: 'Geçersiz adres.' })
+  }
   if (file === '/') file = '/index.html'
   const full = path.join(PUBLIC, path.normalize(file))
   if (!full.startsWith(PUBLIC)) return send(res, 404, { error: 'Bulunamadı.' })
